@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#6658d3">
+<title>Vocabulary Hub</title>
+<style>
+:root{--bg:#f5f6fb;--card:#fff;--ink:#22233a;--muted:#74768b;--accent:#6658d3;--line:#e8e8f0;--green:#16845b;--red:#c44848}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:linear-gradient(120deg,#5146b8,#887ce9);color:#fff;padding:28px 18px}
+.wrap{max-width:1080px;margin:auto;padding:0 16px}h1{font-size:28px;margin:0 0 4px}header p{margin:0;opacity:.9}
+main{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;margin:22px auto 48px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:17px;box-shadow:0 4px 18px #25224a08}
+h2{font-size:18px;margin:0 0 12px}.muted{color:var(--muted)}button,input{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);padding:9px 13px}
+button:disabled{opacity:.45;cursor:not-allowed}.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.day{display:block;width:100%;text-align:left;margin:7px 0;padding:10px 12px}.day.active{border-color:var(--accent);background:#f0efff;color:#4539ac;font-weight:650}.day small{display:block;color:var(--muted);font-weight:400}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.topline{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.stat{background:#f1f0ff;color:#5146b8;padding:5px 10px;border-radius:99px;font-size:12px}
+.search{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0 6px}
+.flash{min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px solid #e3e0ff;background:linear-gradient(145deg,#faf9ff,#f1efff);border-radius:16px;padding:24px;cursor:pointer}
+.word{font-size:31px;font-weight:750;overflow-wrap:anywhere}.pos{color:var(--muted);margin:5px}.meaning{font-size:21px;font-weight:650;margin:12px 0}.example{max-width:620px;color:#555873}
+.controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:14px 0}.progress{height:8px;background:#eeeef5;border-radius:99px;overflow:hidden;margin:12px 0}.progress span{display:block;height:100%;background:var(--accent)}
+.item{padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}.item strong{font-size:16px}.item p{margin:3px 0;color:var(--muted)}
+.q{font-size:18px;font-weight:650;margin:8px 0 15px}.choice{display:block;width:100%;text-align:left;margin:8px 0;padding:12px}.choice.correct{border-color:var(--green);background:#effaf5}.choice.wrong{border-color:var(--red);background:#fff2f2}
+.notice{padding:12px;border-radius:10px;background:#f6f5ff;color:#5146b8;margin:12px 0;font-size:13px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 24px}
+@media(max-width:740px){main{grid-template-columns:1fr}.day{display:inline-block;width:auto;margin:4px}.word{font-size:27px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Vocabulary Hub</h1><p>Kho từ vựng cá nhân · Học theo ngày · Ôn tập chủ động</p></div></header>
+<main class="wrap">
+<aside class="panel">
+<h2>Ngày học</h2>
+<input class="search" id="searchDay" placeholder="Tìm ngày học..." aria-label="Tìm ngày học">
+<div id="days"></div>
+<div class="notice">Chọn một ngày để học riêng bộ từ vựng của ngày đó. Tiến độ ghi nhớ được lưu trên thiết bị này.</div>
+</aside>
+<section class="panel">
+<div class="topline"><div><h2 id="heading">Đang tải...</h2><div class="muted" id="count"></div></div><span class="stat" id="knownStat">Đã nhớ: 0</span></div>
+<div class="tabs">
+<button class="tab active" data-view="cards">Flashcards</button>
+<button class="tab" data-view="quiz">Quiz</button>
+<button class="tab" data-view="list">Danh sách từ</button>
+</div>
+<div id="view" aria-live="polite"></div>
+</section>
+</main>
+<footer>Vocabulary Hub · Hosted with GitHub Pages</footer>
+<script src="words.js"></script>
+<script>
+const sets = window.VOCABULARY_SETS || {};
+const dates = Object.keys(sets).sort((a,b)=>b.localeCompare(a));
+let selected=dates[0]||"", index=0, flipped=false, view="cards", quizIndex=0, score=0, answered=false;
+const progressKey="vocabulary-hub-progress-v1";
+let known={};try{known=JSON.parse(localStorage.getItem(progressKey)||"{}")}catch(e){}
+function saveKnown(){try{localStorage.setItem(progressKey,JSON.stringify(known))}catch(e){}}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function wordKey(i){return selected+"|"+i}
+function renderDays(){
+ const query=(document.getElementById("searchDay").value||"").toLowerCase(), el=document.getElementById("days");
+ el.innerHTML="";
+ dates.filter(d=>d.toLowerCase().includes(query)).forEach(d=>{
+  const b=document.createElement("button");b.className="day"+(d===selected?" active":"");
+  b.innerHTML=esc(d)+`<small>${sets[d].length} từ vựng</small>`;
+  b.onclick=()=>{selected=d;index=0;flipped=false;quizIndex=0;score=0;answered=false;render()};
+  el.appendChild(b);
+ });
+ if(!el.children.length)el.innerHTML='<p class="muted">Không tìm thấy ngày này.</p>';
+}
+function render(){
+ renderDays();
+ if(!selected){document.getElementById("heading").textContent="Chưa có dữ liệu";document.getElementById("count").textContent="Thêm bộ từ đầu tiên vào words.js";document.getElementById("view").innerHTML="";return}
+ document.getElementById("heading").textContent=selected;
+ document.getElementById("count").textContent=sets[selected].length+" từ vựng trong ngày này";
+ document.getElementById("knownStat").textContent="Đã nhớ: "+sets[selected].filter((w,i)=>known[selected+"|"+i]).length;
+ document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
+ if(view==="cards")cards();else if(view==="quiz")quiz();else list();
+}
+function cards(){
+ const arr=sets[selected],w=arr[index],done=!!known[wordKey(index)];
+ document.getElementById("view").innerHTML=`<div class="muted">Thẻ ${index+1}/${arr.length} · Nhấn vào thẻ để lật</div>
+ <div class="progress"><span style="width:${(index+1)/arr.length*100}%"></span></div>
+ <div class="flash" id="flash" role="button" tabindex="0">${!flipped?
+ `<div class="word">${esc(w.word)}</div><div class="pos">${esc(w.pos)}</div><div class="muted">Nhấn để xem nghĩa và ví dụ</div>`:
+ `<div class="word">${esc(w.word)}</div><div class="meaning">${esc(w.meaning)}</div><div class="example"><i>${esc(w.example||"")}</i><br>${esc(w.translation||"")}</div>`}</div>
+ <div class="controls"><button id="prev" ${index===0?"disabled":""}>← Trước</button><button id="flip" class="primary">${flipped?"Ẩn nghĩa":"Lật thẻ"}</button><button id="next" ${index===arr.length-1?"disabled":""}>Tiếp →</button></div>
+ <div class="controls"><button id="remember">${done?"✓ Đã nhớ":"Đánh dấu đã nhớ"}</button><button id="shuffle">Trộn thứ tự</button></div>`;
+ const flip=()=>{flipped=!flipped;cards()};
+ document.getElementById("flash").onclick=flip;document.getElementById("flash").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();flip()}};
+ document.getElementById("flip").onclick=flip;
+ document.getElementById("prev").onclick=()=>{index--;flipped=false;render()};
+ document.getElementById("next").onclick=()=>{index++;flipped=false;render()};
+ document.getElementById("remember").onclick=()=>{known[wordKey(index)]=!known[wordKey(index)];saveKnown();render()};
+ document.getElementById("shuffle").onclick=()=>{sets[selected].sort(()=>Math.random()-.5);index=0;flipped=false;render()};
+}
+function quiz(){
+ const arr=sets[selected];
+ if(quizIndex>=arr.length){document.getElementById("view").innerHTML=`<h2>Hoàn thành quiz!</h2><p class="q">Điểm của cậu: ${score}/${arr.length}</p><button class="primary" id="again">Làm lại</button>`;document.getElementById("again").onclick=()=>{quizIndex=0;score=0;answered=false;quiz()};return}
+ const w=arr[quizIndex],others=arr.filter(x=>x!==w).sort(()=>Math.random()-.5).slice(0,3),choices=[w,...others].sort(()=>Math.random()-.5);
+ document.getElementById("view").innerHTML=`<div class="muted">Câu ${quizIndex+1}/${arr.length} · Điểm: ${score}</div><div class="progress"><span style="width:${quizIndex/arr.length*100}%"></span></div><div class="q">Từ “${esc(w.word)}” có nghĩa là gì?</div><div id="choices">${choices.map((c,i)=>`<button class="choice" data-i="${i}">${esc(c.meaning)}</button>`).join("")}</div><div id="feedback" class="muted"></div><div class="controls"><button class="primary" id="nextQ" disabled>${quizIndex===arr.length-1?"Xem kết quả":"Câu tiếp theo →"}</button></div>`;
+ document.querySelectorAll(".choice").forEach((b,i)=>b.onclick=()=>{if(answered)return;answered=true;const correct=choices[i]===w;if(correct)score++;document.querySelectorAll(".choice").forEach((x,j)=>{x.disabled=true;if(choices[j]===w)x.classList.add("correct");else if(j===i)x.classList.add("wrong")});document.getElementById("feedback").textContent=correct?"Chính xác!":"Chưa đúng. Đáp án đúng đã được đánh dấu.";document.getElementById("nextQ").disabled=false});
+ document.getElementById("nextQ").onclick=()=>{quizIndex++;answered=false;quiz()};
+}
+function list(){
+ document.getElementById("view").innerHTML=sets[selected].map((w,i)=>`<div class="item"><strong>${i+1}. ${esc(w.word)}</strong> <span class="muted">· ${esc(w.pos)}</span><p>${esc(w.meaning)}</p><p><i>${esc(w.example||"")}</i> — ${esc(w.translation||"")}</p></div>`).join("");
+}
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});
+document.getElementById("searchDay").addEventListener("input",renderDays);
+render();
+</script>
+</body></html>
