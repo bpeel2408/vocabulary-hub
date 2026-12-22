@@ -13,5 +13,14 @@ window.VOCABULARY_SETS = {
     {"word":"shrewd","pos":"adjective","meaning":"sắc sảo, tinh tường, nhạy bén trong phán đoán","example":"a shrewd businessperson","translation":"một người làm kinh doanh sắc sảo"},
     {"word":"incongruous","pos":"adjective","meaning":"không tương thích; lạc lõng, không ăn khớp với bối cảnh","example":"an incongruous combination","translation":"một sự kết hợp khập khiễng"},
     {"word":"pretentious","pos":"adjective","meaning":"khoa trương; làm ra vẻ thông thái hoặc tinh tế","example":"a pretentious novel","translation":"một cuốn tiểu thuyết kiểu cách, làm ra vẻ sâu sắc"}
+  ],
+  "23/12/2026": [
+    {"word":"avant-garde","pos":"adjective/noun","meaning":"tiên phong, cách tân; trường phái nghệ thuật tiên phong","example":"an avant-garde artist","translation":"một nghệ sĩ tiên phong"},
+    {"word":"harrow","pos":"verb/noun","meaning":"cày bừa; gây đau đớn, day dứt (nghĩa bóng)","example":"a harrowing experience","translation":"một trải nghiệm đau đớn, ám ảnh"},
+    {"word":"embark","pos":"verb","meaning":"bắt đầu một hành trình hoặc công việc; lên tàu","example":"embark on a new journey","translation":"bắt đầu một hành trình mới"},
+    {"word":"wreckage","pos":"noun","meaning":"đống đổ nát; những mảnh vỡ còn lại sau sự phá hủy hoặc tai nạn","example":"the wreckage of a plane","translation":"đống mảnh vỡ của một chiếc máy bay"},
+    {"word":"alliterative","pos":"adjective","meaning":"có sử dụng phép điệp phụ âm đầu","example":"alliterative poetry","translation":"thơ sử dụng phép điệp phụ âm đầu"},
+    {"word":"quantitative","pos":"adjective","meaning":"thuộc về số lượng; định lượng","example":"quantitative research","translation":"nghiên cứu định lượng"},
+    {"word":"proclaim","pos":"verb","meaning":"tuyên bố, công bố một cách công khai hoặc trang trọng","example":"proclaim independence","translation":"tuyên bố độc lập"}
   ]
 };
