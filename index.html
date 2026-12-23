@@ -53,13 +53,15 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 24px}
 <script src="words.js"></script>
 <script>
 const sets = window.VOCABULARY_SETS || {};
-const dates = Object.keys(sets).sort((a,b)=>b.localeCompare(a));
+const dates = Object.keys(sets).sort((a,b)=>b.split("/").reverse().join("").localeCompare(a.split("/").reverse().join("")));
 let selected=dates[0]||"", index=0, flipped=false, view="cards", quizIndex=0, score=0, answered=false;
 const progressKey="vocabulary-hub-progress-v1";
 let known={};try{known=JSON.parse(localStorage.getItem(progressKey)||"{}")}catch(e){}
 function saveKnown(){try{localStorage.setItem(progressKey,JSON.stringify(known))}catch(e){}}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function wordKey(i){return selected+"|"+i}
+function wordKey(i){return selected+"|"+sets[selected][i].word}
+// Chuyển tiến độ cũ (lưu theo số thứ tự) sang lưu theo từ
+dates.forEach(d=>sets[d].forEach((w,i)=>{if(d+"|"+i in known){if(known[d+"|"+i])known[d+"|"+w.word]=true;delete known[d+"|"+i]}}));saveKnown();
 function renderDays(){
  const query=(document.getElementById("searchDay").value||"").toLowerCase(), el=document.getElementById("days");
  el.innerHTML="";
@@ -76,7 +78,7 @@ function render(){
  if(!selected){document.getElementById("heading").textContent="Chưa có dữ liệu";document.getElementById("count").textContent="Thêm bộ từ đầu tiên vào words.js";document.getElementById("view").innerHTML="";return}
  document.getElementById("heading").textContent=selected;
  document.getElementById("count").textContent=sets[selected].length+" từ vựng trong ngày này";
- document.getElementById("knownStat").textContent="Đã nhớ: "+sets[selected].filter((w,i)=>known[selected+"|"+i]).length;
+ document.getElementById("knownStat").textContent="Đã nhớ: "+sets[selected].filter((w,i)=>known[wordKey(i)]).length;
  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
  if(view==="cards")cards();else if(view==="quiz")quiz();else list();
 }
@@ -108,7 +110,7 @@ function quiz(){
 function list(){
  document.getElementById("view").innerHTML=sets[selected].map((w,i)=>`<div class="item"><strong>${i+1}. ${esc(w.word)}</strong> <span class="muted">· ${esc(w.pos)}</span><p>${esc(w.meaning)}</p><p><i>${esc(w.example||"")}</i> — ${esc(w.translation||"")}</p></div>`).join("");
 }
-document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{if(answered){quizIndex++;answered=false}view=b.dataset.view;render()});
 document.getElementById("searchDay").addEventListener("input",renderDays);
 render();
 </script>
