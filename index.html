@@ -40,11 +40,12 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 24px}
 <div class="notice">Chọn một ngày để học riêng bộ từ vựng của ngày đó. Tiến độ ghi nhớ được lưu trên thiết bị này.</div>
 </aside>
 <section class="panel">
-<div class="topline"><div><h2 id="heading">Đang tải...</h2><div class="muted" id="count"></div></div><span class="stat" id="knownStat">Đã nhớ: 0</span></div>
+<div class="topline"><div><h2 id="heading">Đang tải...</h2><div class="muted" id="count"></div></div><span class="stat" id="knownStat">Đã thuộc: 0</span></div>
 <div class="tabs">
 <button class="tab active" data-view="cards">Flashcards</button>
 <button class="tab" data-view="quiz">Quiz</button>
-<button class="tab" data-view="list">Danh sách từ</button>
+<button class="tab" data-view="list">Đang học</button>
+<button class="tab" data-view="learned">Đã thuộc</button>
 </div>
 <div class="controls"><button id="direction"></button></div>
 <div id="view" aria-live="polite"></div>
@@ -66,12 +67,41 @@ dates.forEach(d=>sets[d].forEach((w,i)=>{if(d+"|"+i in known){if(known[d+"|"+i])
 let reverse=false;try{reverse=localStorage.getItem("vocabulary-hub-reverse")==="1"}catch(e){}
 function renderDirection(){document.getElementById("direction").textContent="⇄ Chiều học: "+(reverse?"Việt → Anh":"Anh → Việt")}
 document.getElementById("direction").onclick=()=>{reverse=!reverse;try{localStorage.setItem("vocabulary-hub-reverse",reverse?"1":"0")}catch(e){}flipped=false;if(answered){quizIndex++;answered=false}render()};
+// Giọng ghi âm từ điển (dictionaryapi.dev), không có thì dùng giọng máy
+const audioUrls={},loading={};
+function findAudio(word){
+ if(!loading[word])loading[word]=fetch("https://api.dictionaryapi.dev/api/v2/entries/en/"+encodeURIComponent(word.toLowerCase()))
+  .then(res=>{if(res.status===404)return [];if(!res.ok)throw new Error(res.status);return res.json()})
+  .then(data=>{const a=data.flatMap(e=>e.phonetics||[]).map(p=>p.audio).filter(Boolean);return audioUrls[word]=a.find(u=>/-us\.mp3$/i.test(u))||a[0]||null})
+  .catch(()=>{delete loading[word];return null});
+ return loading[word];
+}
+function play(text){
+ const tts=()=>speak(text),run=url=>{if(!url)return tts();new Audio(url).play().catch(tts)};
+ if(text in audioUrls)run(audioUrls[text]);else if(/[.?!]$/.test(text))tts();else findAudio(text).then(run);
+}
+function speak(text){
+ if(!("speechSynthesis" in window)){alert("Trình duyệt này không hỗ trợ phát âm.");return}
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(text);u.lang="en-US";u.rate=.85;
+ const v=speechSynthesis.getVoices().find(v=>/^en[-_]US/i.test(v.lang));if(v)u.voice=v;
+ speechSynthesis.speak(u);
+}
+document.getElementById("view").addEventListener("click",e=>{const b=e.target.closest("[data-say]");if(b)play(b.dataset.say)});
+// Tải sẵn âm thanh của từ đang hiện để bấm là nghe ngay
+new MutationObserver(()=>{if(view==="list"||view==="learned")return;document.querySelectorAll("#view [data-say]").forEach(b=>{const t=b.dataset.say;if(!/[.?!]$/.test(t))findAudio(t)})}).observe(document.getElementById("view"),{childList:true});
+// Gộp tiến độ đã lưu từ bản "Đang học / Đã thuộc"
+try{Object.assign(known,JSON.parse(localStorage.getItem("vocabularyHubKnownWords_v1")||"{}"));saveKnown();localStorage.removeItem("vocabularyHubKnownWords_v1")}catch(e){}
+const isKnown=(d,w)=>!!known[d+"|"+w.word];
+const studyWords=()=>sets[selected].filter(w=>!isKnown(selected,w));
+const learnedWords=()=>sets[selected].filter(w=>isKnown(selected,w));
+function setKnown(word,value){if(value)known[selected+"|"+word]=true;else delete known[selected+"|"+word];saveKnown();flipped=false;quizIndex=0;score=0;answered=false;render()}
 function renderDays(){
  const query=(document.getElementById("searchDay").value||"").toLowerCase(), el=document.getElementById("days");
  el.innerHTML="";
  dates.filter(d=>d.toLowerCase().includes(query)).forEach(d=>{
   const b=document.createElement("button");b.className="day"+(d===selected?" active":"");
-  b.innerHTML=esc(d)+`<small>${sets[d].length} từ vựng</small>`;
+  b.innerHTML=esc(d)+`<small>${sets[d].filter(w=>!isKnown(d,w)).length} đang học · ${sets[d].filter(w=>isKnown(d,w)).length} đã thuộc</small>`;
   b.onclick=()=>{selected=d;index=0;flipped=false;quizIndex=0;score=0;answered=false;render()};
   el.appendChild(b);
  });
@@ -82,37 +112,45 @@ function render(){
  if(!selected){document.getElementById("heading").textContent="Chưa có dữ liệu";document.getElementById("count").textContent="Thêm bộ từ đầu tiên vào words.js";document.getElementById("view").innerHTML="";return}
  document.getElementById("heading").textContent=selected;
  document.getElementById("count").textContent=sets[selected].length+" từ vựng trong ngày này";
- document.getElementById("knownStat").textContent="Đã nhớ: "+sets[selected].filter((w,i)=>known[wordKey(i)]).length;
+ document.getElementById("knownStat").textContent="Đã thuộc: "+learnedWords().length+"/"+sets[selected].length;
  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
- if(view==="cards")cards();else if(view==="quiz")quiz();else list();
+ if(view==="cards")cards();else if(view==="quiz")quiz();else list(view==="learned");
 }
 function cards(){
- const arr=sets[selected],w=arr[index],done=!!known[wordKey(index)];
+ const arr=studyWords();
+ if(!arr.length){document.getElementById("view").innerHTML='<div class="notice">🎉 Cậu đã thuộc hết từ của ngày này. Xem lại ở mục “Đã thuộc”.</div>';return}
+ index=Math.max(0,Math.min(index,arr.length-1));
+ const w=arr[index];
  document.getElementById("view").innerHTML=`<div class="muted">Thẻ ${index+1}/${arr.length} · Nhấn vào thẻ để lật</div>
  <div class="progress"><span style="width:${(index+1)/arr.length*100}%"></span></div>
  <div class="flash" id="flash" role="button" tabindex="0">${!flipped?
  `<div class="word">${esc(reverse?w.meaning:w.word)}</div><div class="pos">${esc(w.pos)}</div><div class="muted">${reverse?"Nhấn để xem từ tiếng Anh và ví dụ":"Nhấn để xem nghĩa và ví dụ"}</div>`:
  `<div class="word">${esc(w.word)}</div><div class="meaning">${esc(w.meaning)}</div><div class="example"><i>${esc(w.example||"")}</i><br>${esc(w.translation||"")}</div>`}</div>
  <div class="controls"><button id="prev" ${index===0?"disabled":""}>← Trước</button><button id="flip" class="primary">${flipped?"Ẩn nghĩa":"Lật thẻ"}</button><button id="next" ${index===arr.length-1?"disabled":""}>Tiếp →</button></div>
- <div class="controls"><button id="remember">${done?"✓ Đã nhớ":"Đánh dấu đã nhớ"}</button><button id="shuffle">Trộn thứ tự</button></div>`;
+ <div class="controls">${!reverse||flipped?`<button data-say="${esc(w.word)}">🔊 Phát âm từ</button>`:""}${flipped&&w.example?`<button data-say="${esc(w.example)}">🔊 Đọc ví dụ</button>`:""}</div>
+ <div class="controls"><button id="remember">✓ Đã thuộc</button><button id="shuffle">Trộn thứ tự</button></div>`;
  const flip=()=>{flipped=!flipped;cards()};
  document.getElementById("flash").onclick=flip;document.getElementById("flash").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();flip()}};
  document.getElementById("flip").onclick=flip;
  document.getElementById("prev").onclick=()=>{index--;flipped=false;render()};
  document.getElementById("next").onclick=()=>{index++;flipped=false;render()};
- document.getElementById("remember").onclick=()=>{known[wordKey(index)]=!known[wordKey(index)];saveKnown();render()};
+ document.getElementById("remember").onclick=()=>setKnown(w.word,true);
  document.getElementById("shuffle").onclick=()=>{sets[selected].sort(()=>Math.random()-.5);index=0;flipped=false;render()};
 }
 function quiz(){
- const arr=sets[selected];
+ const arr=studyWords();
+ if(!arr.length){document.getElementById("view").innerHTML='<div class="notice">Không còn từ nào đang học để làm quiz.</div>';return}
  if(quizIndex>=arr.length){document.getElementById("view").innerHTML=`<h2>Hoàn thành quiz!</h2><p class="q">Điểm của cậu: ${score}/${arr.length}</p><button class="primary" id="again">Làm lại</button>`;document.getElementById("again").onclick=()=>{quizIndex=0;score=0;answered=false;quiz()};return}
- const w=arr[quizIndex],others=arr.filter(x=>x!==w).sort(()=>Math.random()-.5).slice(0,3),choices=[w,...others].sort(()=>Math.random()-.5);
- document.getElementById("view").innerHTML=`<div class="muted">Câu ${quizIndex+1}/${arr.length} · Điểm: ${score}</div><div class="progress"><span style="width:${quizIndex/arr.length*100}%"></span></div><div class="q">${reverse?`Từ tiếng Anh nào có nghĩa là “${esc(w.meaning)}”?`:`Từ “${esc(w.word)}” có nghĩa là gì?`}</div><div id="choices">${choices.map((c,i)=>`<button class="choice" data-i="${i}">${esc(reverse?c.word:c.meaning)}</button>`).join("")}</div><div id="feedback" class="muted"></div><div class="controls"><button class="primary" id="nextQ" disabled>${quizIndex===arr.length-1?"Xem kết quả":"Câu tiếp theo →"}</button></div>`;
+ const w=arr[quizIndex],others=sets[selected].filter(x=>x!==w).sort(()=>Math.random()-.5).slice(0,3),choices=[w,...others].sort(()=>Math.random()-.5);
+ document.getElementById("view").innerHTML=`<div class="muted">Câu ${quizIndex+1}/${arr.length} · Điểm: ${score}</div><div class="progress"><span style="width:${quizIndex/arr.length*100}%"></span></div><div class="q">${reverse?`Từ tiếng Anh nào có nghĩa là “${esc(w.meaning)}”?`:`Từ “${esc(w.word)}” có nghĩa là gì?`}</div>${reverse?"":`<button data-say="${esc(w.word)}">🔊 Phát âm</button>`}<div id="choices">${choices.map((c,i)=>`<button class="choice" data-i="${i}">${esc(reverse?c.word:c.meaning)}</button>`).join("")}</div><div id="feedback" class="muted"></div><div class="controls"><button class="primary" id="nextQ" disabled>${quizIndex===arr.length-1?"Xem kết quả":"Câu tiếp theo →"}</button></div>`;
  document.querySelectorAll(".choice").forEach((b,i)=>b.onclick=()=>{if(answered)return;answered=true;const correct=choices[i]===w;if(correct)score++;document.querySelectorAll(".choice").forEach((x,j)=>{x.disabled=true;if(choices[j]===w)x.classList.add("correct");else if(j===i)x.classList.add("wrong")});document.getElementById("feedback").textContent=correct?"Chính xác!":"Chưa đúng. Đáp án đúng đã được đánh dấu.";document.getElementById("nextQ").disabled=false});
  document.getElementById("nextQ").onclick=()=>{quizIndex++;answered=false;quiz()};
 }
-function list(){
- document.getElementById("view").innerHTML=sets[selected].map((w,i)=>`<div class="item"><strong>${i+1}. ${esc(w.word)}</strong> <span class="muted">· ${esc(w.pos)}</span><p>${esc(w.meaning)}</p><p><i>${esc(w.example||"")}</i> — ${esc(w.translation||"")}</p></div>`).join("");
+function list(learned){
+ const arr=learned?learnedWords():studyWords(),el=document.getElementById("view");
+ if(!arr.length){el.innerHTML=`<div class="notice">${learned?"Chưa có từ nào được đánh dấu đã thuộc.":"Cậu đã thuộc hết từ của ngày này."}</div>`;return}
+ el.innerHTML=arr.map((w,i)=>`<div class="item"><strong>${i+1}. ${esc(w.word)}</strong> <span class="muted">· ${esc(w.pos)}</span> <button data-say="${esc(w.word)}" aria-label="Phát âm ${esc(w.word)}">🔊</button><p>${esc(w.meaning)}</p><p><i>${esc(w.example||"")}</i> — ${esc(w.translation||"")}</p><button data-mark="${esc(w.word)}">${learned?"↩ Học lại":"✓ Đã thuộc"}</button></div>`).join("");
+ el.querySelectorAll("[data-mark]").forEach(b=>b.onclick=()=>setKnown(b.dataset.mark,!learned));
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{if(answered){quizIndex++;answered=false}view=b.dataset.view;render()});
 document.getElementById("searchDay").addEventListener("input",renderDays);
